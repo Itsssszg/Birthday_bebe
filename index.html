@@ -3,116 +3,67 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#18123A">
+  <meta name="theme-color" content="#FFF1E0">
   <title>Happy Birthday Erika</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Permanent+Marker&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Permanent+Marker&family=Reenie+Beanie&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <div class="background-glow" aria-hidden="true"></div>
-
   <main class="site-shell">
-    <section class="hero" aria-labelledby="birthdayHeadline">
-      <p class="eyebrow" id="eyebrow"></p>
-      <h1 id="birthdayHeadline" class="headline"></h1>
-      <p id="turningLine" class="turning-line"></p>
-      <div class="hero-actions">
-        <button id="takePhotoButton" class="primary-button" type="button"></button>
-        <button id="clearAllButton" class="secondary-button" type="button"></button>
-        <button id="downloadAllButton" class="secondary-button" type="button"></button>
-      </div>
-      <div id="framePickerWrap" class="frame-picker" hidden>
-        <label for="framePicker">Frame</label>
-        <select id="framePicker"></select>
-      </div>
-      <div class="default-caption-setting">
-        <label for="defaultCaptionInput">Default caption for new photos</label>
-        <div class="inline-setting">
-          <input id="defaultCaptionInput" type="text" maxlength="40">
-          <button id="saveDefaultCaptionButton" type="button">Save</button>
-        </div>
-      </div>
-    </section>
-
     <aside id="messageCard" class="message-card" aria-label="A personal message">
-      <span class="message-kicker">A note for you</span>
       <p id="personalMessage"></p>
     </aside>
 
+    <details id="settingsMenu" class="settings-menu">
+      <summary aria-label="Open photo settings">
+        <span aria-hidden="true">⚙</span>
+      </summary>
+      <div class="settings-panel">
+        <button id="clearAllButton" type="button">Clear all</button>
+        <button id="downloadAllButton" type="button">Download all</button>
+        <div id="framePickerWrap" class="frame-picker" hidden>
+          <label for="framePicker">Frame</label>
+          <select id="framePicker"></select>
+        </div>
+        <div class="default-caption-setting">
+          <label for="defaultCaptionInput">Default caption</label>
+          <div class="inline-setting">
+            <input id="defaultCaptionInput" type="text" maxlength="40">
+            <button id="saveDefaultCaptionButton" type="button">Save</button>
+          </div>
+        </div>
+      </div>
+    </details>
+
     <div class="camera-wrap">
-      <button id="cameraButton" class="camera-button" type="button" aria-label="Open camera">
-        <svg class="camera-svg" viewBox="0 0 320 240" role="img" aria-label="Vintage instant camera">
-          <defs>
-            <linearGradient id="cameraBody" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stop-color="#4F46E5"/>
-              <stop offset=".55" stop-color="#312E81"/>
-              <stop offset="1" stop-color="#18123A"/>
-            </linearGradient>
-            <radialGradient id="lensGlass">
-              <stop offset="0" stop-color="#8E9FEA"/>
-              <stop offset=".25" stop-color="#312E81"/>
-              <stop offset=".65" stop-color="#18123A"/>
-              <stop offset="1" stop-color="#050816"/>
-            </radialGradient>
-          </defs>
-          <rect x="22" y="49" width="276" height="154" rx="28" fill="url(#cameraBody)" stroke="#CCCCFF" stroke-width="4"/>
-          <path d="M76 49l20-28h107l19 28" fill="#312E81" stroke="#CCCCFF" stroke-width="4"/>
-          <rect x="38" y="126" width="244" height="35" rx="8" fill="#18123A" opacity=".85"/>
-          <rect x="52" y="143" width="216" height="10" rx="5" fill="#050816"/>
-          <circle cx="156" cy="94" r="59" fill="#18123A" stroke="#CCCCFF" stroke-width="5"/>
-          <circle cx="156" cy="94" r="45" fill="url(#lensGlass)" stroke="#4F46E5" stroke-width="5"/>
-          <circle cx="156" cy="94" r="19" fill="#050816"/>
-          <circle cx="143" cy="81" r="7" fill="#FAF9FF" opacity=".72"/>
-          <rect x="232" y="66" width="43" height="28" rx="7" fill="#18123A" stroke="#CCCCFF" stroke-width="3"/>
-          <rect x="239" y="72" width="29" height="16" rx="4" fill="#8E9FEA"/>
-          <rect x="38" y="177" width="244" height="20" rx="5" fill="#050816"/>
-          <rect x="42" y="178" width="236" height="8" fill="#8E9FEA"/>
-          <rect x="42" y="186" width="236" height="5" fill="#7C3AED"/>
-          <circle cx="268" cy="106" r="8" fill="#CCCCFF"/>
-          <circle cx="268" cy="106" r="4" fill="#7C3AED"/>
-        </svg>
-      </button>
-      <p class="camera-hint">Tap the camera to take a photo</p>
+      <div id="cameraAssembly" class="camera-assembly">
+        <img id="cameraImage" class="camera-image" alt="Vintage cream instant camera">
+        <video id="cameraPreview" class="lens-preview" autoplay playsinline muted aria-label="Live camera preview" hidden></video>
+        <span id="lensRing" class="lens-ring" aria-hidden="true"></span>
+        <span id="lensReflection" class="lens-reflection" aria-hidden="true"></span>
+        <span id="lensFlash" class="lens-flash" aria-hidden="true"></span>
+        <button id="cameraLensButton" class="lens-hit" type="button" aria-label="Take a photo"></button>
+        <button id="cameraShutterButton" class="shutter-hit" type="button" aria-label="Take a photo"></button>
+        <canvas id="cameraDebug" class="camera-debug" aria-hidden="true"></canvas>
+      </div>
+      <p id="cameraHint" class="camera-hint">tap the camera to start</p>
+      <div id="cameraError" class="camera-error" hidden>
+        <p id="cameraErrorText"></p>
+        <button id="uploadFallbackButton" class="upload-icon" type="button" aria-label="Upload a photo">↑</button>
+      </div>
+      <div id="whiteFlash" class="white-flash" aria-hidden="true"></div>
     </div>
   </main>
 
   <div id="photoStage" aria-live="polite"></div>
 
-  <dialog id="cameraDialog" class="modal camera-modal">
-    <div class="modal-heading">
-      <div>
-        <span class="modal-kicker">Instant camera</span>
-        <h2>Take a photo</h2>
-      </div>
-      <button id="closeCameraButton" class="icon-button" type="button" aria-label="Close camera">×</button>
-    </div>
-    <div class="camera-preview-wrap">
-      <video id="cameraPreview" autoplay playsinline muted></video>
-      <div id="cameraError" class="camera-error" hidden>
-        <p id="cameraErrorText"></p>
-        <button id="uploadFallbackButton" type="button">Upload a photo instead</button>
-      </div>
-      <div id="whiteFlash" class="white-flash" aria-hidden="true"></div>
-    </div>
-    <div class="camera-controls">
-      <button id="flipCameraButton" type="button">Flip camera</button>
-      <button id="shutterButton" class="shutter-button" type="button" aria-label="Capture photo">
-        <span></span>
-      </button>
-      <button id="uploadPhotoButton" type="button">Upload photo</button>
-    </div>
-  </dialog>
-
-  <dialog id="captionDialog" class="modal caption-modal">
-    <form id="captionForm" method="dialog">
-      <div class="modal-heading">
-        <div>
-          <span class="modal-kicker">Marker caption</span>
-          <h2>Edit caption</h2>
-        </div>
-        <button id="closeCaptionButton" class="icon-button" type="button" aria-label="Cancel caption edit">×</button>
+  <div id="captionPopover" class="caption-popover" role="dialog" aria-label="Edit Polaroid caption" hidden>
+    <form id="captionForm">
+      <div class="popover-heading">
+        <span>Edit caption</span>
+        <button id="closeCaptionButton" type="button" aria-label="Cancel caption edit">×</button>
       </div>
       <label for="captionInput">Caption text</label>
       <textarea id="captionInput" maxlength="40" rows="2"></textarea>
@@ -121,7 +72,7 @@
         <legend>Marker color</legend>
         <div id="colorSwatches" class="color-swatches"></div>
         <label class="custom-color">Custom
-          <input id="customColorInput" type="color" value="#312E81">
+          <input id="customColorInput" type="color" value="#3B3A7A">
         </label>
       </fieldset>
       <fieldset>
@@ -132,27 +83,15 @@
           <label><input type="radio" name="thickness" value="thick"> Thick</label>
         </div>
       </fieldset>
-      <div class="modal-actions">
+      <div class="popover-actions">
         <button id="cancelCaptionButton" type="button">Cancel</button>
-        <button id="saveCaptionButton" type="submit">Save caption</button>
+        <button id="saveCaptionButton" type="submit">Save</button>
       </div>
     </form>
-  </dialog>
+  </div>
 
   <input id="uploadInput" type="file" accept="image/*" hidden>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-
-  <section class="frame-guide" aria-labelledby="frameGuideTitle">
-    <h2 id="frameGuideTitle">How to add your own frame</h2>
-    <ol>
-      <li>Export a transparent PNG of your full Polaroid frame. Keep the photo window transparent.</li>
-      <li>Put the PNG in <code>assets/frames/</code>.</li>
-      <li>Add one entry to the <code>frames</code> list at the top of <code>script.js</code>.</li>
-      <li>Measure the photo window and optional caption zone as fractions of the frame size. Use <code>x</code>, <code>y</code>, <code>w</code>, and <code>h</code> from 0 to 1.</li>
-      <li>Open <code>?debug=1</code> to see the measured rectangles drawn on the frame, then tune the numbers.</li>
-    </ol>
-    <p>The built-in frame is <code>assets/frames/default.svg</code>. It is already wired as the default frame.</p>
-  </section>
 
   <script src="script.js"></script>
 </body>
