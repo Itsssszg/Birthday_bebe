@@ -1,5 +1,5 @@
 :root {
-  --cream: #FFF1E0;
+  --cream: #FFF3E3;
   --cream-paper: #FFF3E3;
   --warm-white: #FFFDF8;
   --gold: #E8B400;
@@ -7,7 +7,7 @@
   --lavender: #A98BD9;
   --indigo: #3B3A7A;
   --soft-indigo: #5C5AA5;
-  --shadow: rgba(59,58,122,.18);
+  --shadow: rgba(92,75,55,.18);
 }
 
 * { box-sizing: border-box; }
@@ -20,7 +20,7 @@ body {
   overflow: hidden;
   color: var(--indigo);
   background-color: var(--cream);
-  background-image: url("assets/background.png?v=2");
+  background-image: url("assets/background.png");
   background-size: cover;
   background-position: center center;
   background-repeat: no-repeat;
@@ -52,7 +52,7 @@ button { cursor: pointer; }
   border-radius: 50%;
   background: rgba(255,243,227,.88);
   color: var(--indigo);
-  box-shadow: 0 4px 14px rgba(59,58,122,.12);
+  box-shadow: 0 4px 14px rgba(92,75,55,.12);
   cursor: pointer;
 }
 
@@ -69,7 +69,7 @@ button { cursor: pointer; }
   border: 1px solid rgba(59,58,122,.18);
   border-radius: 16px;
   background: rgba(255,243,227,.97);
-  box-shadow: 0 14px 38px rgba(59,58,122,.16);
+  box-shadow: 0 14px 38px rgba(92,75,55,.16);
 }
 
 .settings-panel button,
@@ -142,14 +142,14 @@ summary:focus-visible {
 .message-card {
   position: fixed;
   right: clamp(28px, 4vw, 70px);
-  top: 55%;
+  top: 62%;
   z-index: 10;
   width: min(340px, calc(100vw - 56px));
   padding: 24px 26px;
   border: 1px solid rgba(59,58,122,.14);
   border-radius: 5px 14px 8px 12px;
   background: var(--cream-paper);
-  box-shadow: 7px 11px 27px rgba(59,58,122,.15);
+  box-shadow: 7px 11px 27px rgba(92,75,55,.15);
   transform: translateY(-50%) rotate(-1deg);
 }
 
@@ -165,7 +165,7 @@ summary:focus-visible {
 .camera-wrap {
   position: fixed;
   left: clamp(18px, 3vw, 42px);
-  bottom: clamp(16px, 2.5vh, 34px);
+  bottom: clamp(90px, 13vh, 190px);
   z-index: 5;
   width: clamp(330px, 43vw, 590px);
   text-align: center;
@@ -175,7 +175,7 @@ summary:focus-visible {
   position: relative;
   width: 100%;
   aspect-ratio: 594 / 336;
-  filter: drop-shadow(0 17px 22px rgba(59,58,122,.22));
+  filter: drop-shadow(0 17px 22px rgba(92,75,55,.22));
 }
 
 .camera-image {
@@ -187,6 +187,35 @@ summary:focus-visible {
   height: 100%;
   object-fit: contain;
   pointer-events: none;
+}
+
+.camera-rim-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+  -webkit-mask-image:
+    radial-gradient(
+      circle at var(--lens-x-px, 50%) var(--lens-y-px, 36%),
+      transparent 0 calc(var(--lens-glass-px, 49px) - .6px),
+      #000 calc(var(--lens-glass-px, 49px) + .6px),
+      #000 calc(var(--lens-ring-px, 64px) - .6px),
+      transparent calc(var(--lens-ring-px, 64px) + .6px)
+    );
+  mask-image:
+    radial-gradient(
+      circle at var(--lens-x-px, 50%) var(--lens-y-px, 36%),
+      transparent 0 calc(var(--lens-glass-px, 49px) - .6px),
+      #000 calc(var(--lens-glass-px, 49px) + .6px),
+      #000 calc(var(--lens-ring-px, 64px) - .6px),
+      transparent calc(var(--lens-ring-px, 64px) + .6px)
+    );
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
 }
 
 .lens-preview {
@@ -211,7 +240,7 @@ summary:focus-visible {
   position: absolute;
   left: var(--lens-left, 50.4%);
   top: var(--lens-top, 40%);
-  z-index: 5;
+  z-index: 6;
   width: var(--lens-size, 17.4%);
   aspect-ratio: 1;
   border-radius: 50%;
@@ -232,11 +261,13 @@ summary:focus-visible {
   border-radius: 50%;
   background: rgba(255,253,248,.42);
   transform: translate(-50%, -50%) rotate(-28deg);
+  z-index: 7;
 }
 
 .lens-flash {
   background: white;
   opacity: 0;
+  z-index: 7;
 }
 
 .lens-flash.flash { animation: lens-flash .28s ease-out; }
@@ -276,7 +307,7 @@ summary:focus-visible {
 .camera-debug {
   position: absolute;
   inset: 0;
-  z-index: 8;
+  z-index: 9;
   width: 100%;
   height: 100%;
   pointer-events: none;
@@ -327,6 +358,7 @@ summary:focus-visible {
 #photoStage {
   position: fixed;
   inset: 0;
+  z-index: 6;
   pointer-events: none;
 }
 
@@ -339,7 +371,7 @@ summary:focus-visible {
   cursor: grab;
   transform: rotate(var(--rotation, 0deg)) scale(var(--scale, 1));
   transform-origin: center;
-  filter: drop-shadow(0 14px 24px rgba(59,58,122,.20));
+  filter: drop-shadow(0 14px 24px rgba(92,75,55,.20));
   pointer-events: auto;
   will-change: transform, left, top;
 }
@@ -382,7 +414,7 @@ summary:focus-visible {
   border: 2px solid var(--periwinkle);
   border-radius: 50%;
   background: var(--warm-white);
-  box-shadow: 0 3px 10px rgba(59,58,122,.15);
+  box-shadow: 0 3px 10px rgba(92,75,55,.15);
   pointer-events: auto;
   touch-action: none;
 }
@@ -450,7 +482,7 @@ summary:focus-visible {
   border-radius: 999px;
   color: var(--indigo);
   background: rgba(255,253,248,.94);
-  box-shadow: 0 4px 13px rgba(59,58,122,.14);
+  box-shadow: 0 4px 13px rgba(92,75,55,.14);
   font-size: .78rem;
 }
 
@@ -462,7 +494,108 @@ summary:focus-visible {
   border: 1px solid rgba(59,58,122,.22);
   border-radius: 16px;
   background: var(--cream-paper);
-  box-shadow: 0 16px 46px rgba(59,58,122,.20);
+  box-shadow: 0 16px 46px rgba(92,75,55,.20);
+}
+
+.calibration-panel {
+  position: fixed;
+  top: 18px;
+  left: 18px;
+  z-index: 1000;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid rgba(59,58,122,.24);
+  border-radius: 12px;
+  background: rgba(255,243,227,.96);
+  box-shadow: 0 8px 22px rgba(92,75,55,.16);
+  color: var(--indigo);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: .76rem;
+}
+
+.calibration-panel[hidden],
+.calibration-lens[hidden],
+.calibration-slot[hidden] {
+  display: none;
+}
+
+.calibration-panel button {
+  border: 1px solid rgba(59,58,122,.24);
+  border-radius: 999px;
+  padding: 6px 10px;
+  background: var(--warm-white);
+  color: var(--indigo);
+}
+
+.calibration-lens,
+.calibration-slot {
+  position: absolute;
+  z-index: 10;
+  border: 2px dashed #A98BD9;
+  background: rgba(169,139,217,.08);
+  pointer-events: auto;
+  touch-action: none;
+  cursor: move;
+}
+
+.calibration-lens {
+  left: var(--cal-lens-left, 50.4%);
+  top: var(--cal-lens-top, 40%);
+  width: var(--cal-lens-size, 28.6%);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.calibration-lens::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--cal-glass-size, 70%);
+  aspect-ratio: 1;
+  border: 1px dashed #8FA7E8;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+}
+
+.calibration-slot {
+  left: var(--cal-slot-left, 27.8%);
+  top: var(--cal-slot-top, 73.8%);
+  width: var(--cal-slot-width, 44.8%);
+  height: var(--cal-slot-height, 6%);
+}
+
+.calibration-handle {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  border: 2px solid #3B3A7A;
+  border-radius: 50%;
+  background: #FFFDF8;
+  touch-action: none;
+}
+
+.glass-handle {
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  cursor: nwse-resize;
+}
+
+.ring-handle {
+  right: -14px;
+  top: 50%;
+  transform: translateY(-50%);
+  cursor: ew-resize;
+}
+
+.slot-handle {
+  right: -14px;
+  bottom: -14px;
+  cursor: nwse-resize;
 }
 
 .caption-popover[hidden] { display: none; }
@@ -491,7 +624,7 @@ summary:focus-visible {
   border-radius: 999px;
   color: var(--indigo);
   background: var(--cream-paper);
-  box-shadow: 0 12px 30px rgba(59,58,122,.16);
+  box-shadow: 0 12px 30px rgba(92,75,55,.16);
   opacity: 0;
   pointer-events: none;
   transform: translate(-50%, 12px);
@@ -526,7 +659,7 @@ summary:focus-visible {
     transform: translateY(-50%) rotate(-1deg);
   }
   .message-card p { font-size: 1.22rem; }
-  .camera-wrap { left: 10px; bottom: 8px; width: min(390px, calc(100vw - 20px)); }
+  .camera-wrap { left: 10px; bottom: 22vh; width: min(390px, calc(100vw - 20px)); }
   .polaroid { width: clamp(190px, 58vw, 260px); }
 }
 
@@ -542,3 +675,8 @@ summary:focus-visible {
     transition-duration: .01ms !important;
   }
 }
+
+.print-gate { position: fixed; z-index: 7; overflow: hidden; pointer-events: none; }
+.print-gate .polaroid { position: absolute; pointer-events: none; }
+
+.camera-hint { position: absolute; left: 0; right: 0; top: 100%; margin: -6px 0 0; }

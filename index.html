@@ -23,6 +23,7 @@
       <div class="settings-panel">
         <button id="clearAllButton" type="button">Clear all</button>
         <button id="downloadAllButton" type="button">Download all</button>
+        <button id="downloadBoardButton" type="button">Download board</button>
         <div id="framePickerWrap" class="frame-picker" hidden>
           <label for="framePicker">Frame</label>
           <select id="framePicker"></select>
@@ -40,6 +41,7 @@
     <div class="camera-wrap">
       <div id="cameraAssembly" class="camera-assembly">
         <img id="cameraImage" class="camera-image" alt="Vintage cream instant camera">
+        <img id="cameraRimOverlay" class="camera-rim-overlay" alt="" aria-hidden="true">
         <video id="cameraPreview" class="lens-preview" autoplay playsinline muted aria-label="Live camera preview" hidden></video>
         <span id="lensRing" class="lens-ring" aria-hidden="true"></span>
         <span id="lensReflection" class="lens-reflection" aria-hidden="true"></span>
@@ -47,6 +49,17 @@
         <button id="cameraLensButton" class="lens-hit" type="button" aria-label="Take a photo"></button>
         <button id="cameraShutterButton" class="shutter-hit" type="button" aria-label="Take a photo"></button>
         <canvas id="cameraDebug" class="camera-debug" aria-hidden="true"></canvas>
+        <div id="lensCalibrate" class="calibration-lens" hidden>
+          <span id="lensGlassHandle" class="calibration-handle glass-handle" aria-hidden="true"></span>
+          <span id="lensRingHandle" class="calibration-handle ring-handle" aria-hidden="true"></span>
+        </div>
+        <div id="slotCalibrate" class="calibration-slot" hidden>
+          <span id="slotHandle" class="calibration-handle slot-handle" aria-hidden="true"></span>
+        </div>
+      </div>
+      <div id="calibrationPanel" class="calibration-panel" hidden>
+        <span id="calibrationReadout"></span>
+        <button id="copyConfigButton" type="button">Copy config</button>
       </div>
       <p id="cameraHint" class="camera-hint">tap the camera to start</p>
       <div id="cameraError" class="camera-error" hidden>
@@ -93,6 +106,7 @@
   <input id="uploadInput" type="file" accept="image/*" hidden>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+  <audio id="birthdayMusic" data-src="Libu-Libung Buwan (Uuwian) (Live at The Cozy Cove) - Kyle Raphael.mp3" autoplay loop preload="none" hidden></audio>
   <script src="script.js"></script>
 </body>
 </html>

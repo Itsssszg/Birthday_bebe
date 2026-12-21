@@ -18,9 +18,13 @@ const CONFIG = {
   },
   camera: {
     src: "assets/camera.png",
-    lensArea: { cx: 0.504, cy: 0.400, r: 0.087 },
-    slotArea: { x: 0.283, y: 0.744, width: 0.49 },
+    // cx and radii are fractions of image WIDTH, cy is a fraction of image HEIGHT (measured from camera.png)
+    lensArea: { cx: 0.501, cy: 0.366, rGlass: 0.083, rRing: 0.107 },
+    bodyBottom: 0.878,
+    slotArea: { x: 0.278, y: 0.738, w: 0.448, h: 0.060 },
     shutterArea: { cx: 0.58, cy: 0.30, r: 0.045 },
+    sounds: { shutter: "assets/sounds/shutter.mp3", eject: "assets/sounds/eject.mp3" },
+    ejectDelay: 450,   // ms between the shutter click and the print motor starting
     soundEnabled: true
   },
   frames: [
@@ -28,8 +32,8 @@ const CONFIG = {
       id: "default",
       label: "Classic white",
       src: "assets/frames/default.png",
-      photoArea: { x: 0.06, y: 0.05, w: 0.88, h: 0.78 },
-      captionArea: { x: 0.12, y: 0.86, w: 0.76, h: 0.10 }
+      photoArea: { x: 0.1038, y: 0.0761, w: 0.7923, h: 0.6813 },
+      captionArea: { x: 0.1338, y: 0.7721, w: 0.7323, h: 0.1790 }
     }
   ],
   markerColors: [
@@ -44,18 +48,17 @@ const CONFIG = {
     { x: 0.24, y: 0.34 },
     { x: 0.70, y: 0.34 },
     { x: 0.38, y: 0.58 },
-    { x: 0.64, y: 0.62 },
-    { x: 0.24, y: 0.72 },
-    { x: 0.54, y: 0.68 }
+    { x: 0.64, y: 0.62 }
   ],
   maxCaptionLength: 40,
-  printDuration: 6500,
+  printDuration: 1750,      // matches the real motor sound in assets/sounds/eject.mp3 (motor starts at 0, final clack at ~1.75 s)
   developDuration: 7500
 };
 
 const STORAGE_KEY = "erika-birthday-polaroids-v1";
 const DEFAULT_CAPTION_KEY = "erika-birthday-default-caption";
 const DEBUG_MODE = new URLSearchParams(location.search).get("debug") === "1";
+const CALIBRATE_MODE = new URLSearchParams(location.search).get("calibrate") === "1";
 const REDUCED_MOTION = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const state = {
@@ -73,6 +76,7 @@ const state = {
   rotate: null,
   gesture: null,
   pointers: new Map(),
+  calibration: null,
   toastTimer: null
 };
 
@@ -81,14 +85,24 @@ const els = {
   settingsMenu: document.querySelector("#settingsMenu"),
   clearAll: document.querySelector("#clearAllButton"),
   downloadAll: document.querySelector("#downloadAllButton"),
+  downloadBoard: document.querySelector("#downloadBoardButton"),
   framePickerWrap: document.querySelector("#framePickerWrap"),
   framePicker: document.querySelector("#framePicker"),
   defaultCaptionInput: document.querySelector("#defaultCaptionInput"),
   saveDefaultCaption: document.querySelector("#saveDefaultCaptionButton"),
   cameraAssembly: document.querySelector("#cameraAssembly"),
   cameraImage: document.querySelector("#cameraImage"),
+  cameraRimOverlay: document.querySelector("#cameraRimOverlay"),
   cameraPreview: document.querySelector("#cameraPreview"),
   cameraDebug: document.querySelector("#cameraDebug"),
+  calibrationPanel: document.querySelector("#calibrationPanel"),
+  calibrationReadout: document.querySelector("#calibrationReadout"),
+  copyConfig: document.querySelector("#copyConfigButton"),
+  lensCalibrate: document.querySelector("#lensCalibrate"),
+  lensGlassHandle: document.querySelector("#lensGlassHandle"),
+  lensRingHandle: document.querySelector("#lensRingHandle"),
+  slotCalibrate: document.querySelector("#slotCalibrate"),
+  slotHandle: document.querySelector("#slotHandle"),
   cameraLens: document.querySelector("#cameraLensButton"),
   cameraShutter: document.querySelector("#cameraShutterButton"),
   cameraHint: document.querySelector("#cameraHint"),
@@ -108,7 +122,8 @@ const els = {
   closeCaption: document.querySelector("#closeCaptionButton"),
   cancelCaption: document.querySelector("#cancelCaptionButton"),
   saveCaption: document.querySelector("#saveCaptionButton"),
-  toast: document.querySelector("#toast")
+  toast: document.querySelector("#toast"),
+  birthdayMusic: document.querySelector("#birthdayMusic")
 };
 
 const frameCache = new Map();
@@ -126,17 +141,20 @@ function applyConfigText() {
   const camera = CONFIG.camera;
   els.cameraAssembly.style.setProperty("--lens-left", `${camera.lensArea.cx * 100}%`);
   els.cameraAssembly.style.setProperty("--lens-top", `${camera.lensArea.cy * 100}%`);
-  els.cameraAssembly.style.setProperty("--lens-size", `${camera.lensArea.r * 2 * 100}%`);
+  els.cameraAssembly.style.setProperty("--lens-size", `${camera.lensArea.rGlass * 2 * 100}%`);
+  els.cameraAssembly.style.setProperty("--lens-glass-radius", `${camera.lensArea.rGlass * 100}%`);
+  els.cameraAssembly.style.setProperty("--lens-ring-radius", `${camera.lensArea.rRing * 100}%`);
   els.cameraAssembly.style.setProperty("--shutter-left", `${camera.shutterArea.cx * 100}%`);
   els.cameraAssembly.style.setProperty("--shutter-top", `${camera.shutterArea.cy * 100}%`);
   els.cameraAssembly.style.setProperty("--shutter-size", `${camera.shutterArea.r * 2 * 100}%`);
-  els.cameraAssembly.style.setProperty("--lens-reflect-size", `${camera.lensArea.r * .56 * 100}%`);
-  els.cameraAssembly.style.setProperty("--lens-reflect-height", `${camera.lensArea.r * .30 * 100}%`);
-  els.cameraAssembly.style.setProperty("--lens-reflect-left", `${(camera.lensArea.cx - camera.lensArea.r * .19) * 100}%`);
-  els.cameraAssembly.style.setProperty("--lens-reflect-top", `${(camera.lensArea.cy - camera.lensArea.r * .22) * 100}%`);
+  els.cameraAssembly.style.setProperty("--lens-reflect-size", `${camera.lensArea.rGlass * .56 * 100}%`);
+  els.cameraAssembly.style.setProperty("--lens-reflect-height", `${camera.lensArea.rGlass * .30 * 100}%`);
+  els.cameraAssembly.style.setProperty("--lens-reflect-left", `${(camera.lensArea.cx - camera.lensArea.rGlass * .19) * 100}%`);
+  els.cameraAssembly.style.setProperty("--lens-reflect-top", `${(camera.lensArea.cy - camera.lensArea.rGlass * .22) * 100}%`);
 
   els.cameraImage.src = camera.src;
-  els.cameraDebug.hidden = !DEBUG_MODE;
+  els.cameraRimOverlay.src = camera.src;
+  els.cameraDebug.hidden = !DEBUG_MODE || CALIBRATE_MODE;
 }
 
 function getFrame(frameId) {
@@ -172,9 +190,10 @@ function getArea(area, width, height) {
 }
 
 function drawCover(ctx, image, area) {
-  const scale = Math.max(area.w / image.naturalWidth, area.h / image.naturalHeight);
-  const width = image.naturalWidth * scale;
-  const height = image.naturalHeight * scale;
+  const iw = image.naturalWidth || image.width, ih = image.naturalHeight || image.height;
+  const scale = Math.max(area.w / iw, area.h / ih);
+  const width = iw * scale;
+  const height = ih * scale;
   const x = area.x + (area.w - width) / 2;
   const y = area.y + (area.h - height) / 2;
   ctx.drawImage(image, x, y, width, height);
@@ -268,7 +287,7 @@ async function renderComposed(photo, canvas) {
   const frame = getFrame(photo.frameId);
   const [frameImage, photoImage] = await Promise.all([
     loadFrame(frame),
-    loadImage(photo.dataUrl)
+    photo.source ? Promise.resolve(photo.source) : loadImage(photo.dataUrl)
   ]);
   if (document.fonts?.ready) await document.fonts.ready;
   canvas.width = frameImage.naturalWidth;
@@ -303,22 +322,25 @@ function drawCameraDebug() {
   ctx.lineWidth = Math.max(4, canvas.width * .008);
   ctx.setLineDash([14, 10]);
   ctx.beginPath();
-  ctx.arc(lens.cx * canvas.width, lens.cy * canvas.height, lens.r * canvas.width, 0, Math.PI * 2);
+  ctx.arc(lens.cx * canvas.width, lens.cy * canvas.height, lens.rGlass * canvas.width, 0, Math.PI * 2);
   ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(lens.cx * canvas.width, lens.cy * canvas.height, lens.rRing * canvas.width, 0, Math.PI * 2);
   ctx.stroke();
   ctx.strokeStyle = "#8FA7E8";
   ctx.fillStyle = "rgba(143,167,232,.18)";
   ctx.strokeRect(
     slot.x * canvas.width,
     slot.y * canvas.height,
-    slot.width * canvas.width,
-    canvas.height * .045
+    slot.w * canvas.width,
+    slot.h * canvas.height
   );
   ctx.fillRect(
     slot.x * canvas.width,
     slot.y * canvas.height,
-    slot.width * canvas.width,
-    canvas.height * .045
+    slot.w * canvas.width,
+    slot.h * canvas.height
   );
   ctx.restore();
 }
@@ -327,41 +349,56 @@ function randomId() {
   return crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`;
 }
 
-function chooseBoardPosition(count) {
-  const baseWidth = Math.min(window.innerWidth * .26, 310);
-  const baseHeight = baseWidth * 1.2;
-  const placements = window.innerWidth < 820
-    ? [
-        { x: 0.22, y: 0.38 },
-        { x: 0.78, y: 0.38 },
-        { x: 0.24, y: 0.42 },
-        { x: 0.76, y: 0.42 }
-      ]
-    : CONFIG.boardPlacements;
-  for (let attempt = 0; attempt < placements.length; attempt += 1) {
-    const placement = placements[(count + attempt) % placements.length];
-    const x = placement.x * window.innerWidth - baseWidth / 2;
-    const y = placement.y * window.innerHeight - baseHeight / 2;
-    const collision = state.photos.some((photo) => {
-      const dx = Math.abs(photo.x - x);
-      const dy = Math.abs(photo.y - y);
-      return dx < baseWidth * .72 && dy < baseHeight * .72;
-    });
-    if (!collision) return { x, y };
-  }
-  const placement = placements[count % placements.length];
-  return {
-    x: placement.x * window.innerWidth - baseWidth / 2,
-    y: placement.y * window.innerHeight - baseHeight / 2
-  };
+function getForbiddenZones() {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const sc = Math.max(vw / 3780, vh / 1890);
+  const ox = (vw - 3780 * sc) / 2, oy = (vh - 1890 * sc) / 2;
+  const art = (x0, y0, x1, y1) => ({
+    l: ox + x0 * 3780 * sc, t: oy + y0 * 1890 * sc, r: ox + x1 * 3780 * sc, b: oy + y1 * 1890 * sc
+  });
+  const zones = [art(.30, 0, .72, .47), art(.37, .62, .62, 1)];       // headline art, cake
+  const box = (el) => { const r = el.getBoundingClientRect(); return { l: r.left, t: r.top, r: r.right, b: r.bottom }; };
+  zones.push(box(document.querySelector(".camera-wrap")));
+  zones.push(box(els.cameraImage));
+  const note = document.querySelector("#messageCard");
+  if (note) zones.push(box(note));
+  return zones;
 }
 
-function createPhoto(dataUrl) {
+function overlapArea(a, b) {
+  const w = Math.min(a.r, b.r) - Math.max(a.l, b.l);
+  const h = Math.min(a.b, b.b) - Math.max(a.t, b.t);
+  return w > 0 && h > 0 ? w * h : 0;
+}
+
+function chooseBoardPosition() {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const baseWidth = vw < 820 ? Math.max(190, Math.min(vw * .58, 260)) : Math.max(220, Math.min(vw * .26, 310));
+  const baseHeight = baseWidth * 1.2;
+  const zones = getForbiddenZones();
+  const others = state.photos.map((p) => ({ l: p.x, t: p.y, r: p.x + baseWidth * (p.scale || 1), b: p.y + baseHeight * (p.scale || 1) }));
+  let best = null;
+  for (let y = 12; y <= vh - baseHeight - 12; y += 24) {
+    for (let x = 12; x <= vw - baseWidth - 12; x += 24) {
+      const rect = { l: x, t: y, r: x + baseWidth, b: y + baseHeight };
+      let score = 0;
+      zones.forEach((z) => { score += overlapArea(rect, z) * 4; });
+      others.forEach((o) => { score += overlapArea(rect, o) * 2; });
+      score += Math.hypot(x + baseWidth / 2 - vw * .5, y + baseHeight / 2 - vh * .55) * .5;   // gentle pull to the centre band
+      score += Math.random() * 40;
+      if (!best || score < best.score) best = { x, y, score };
+    }
+  }
+  return best || { x: 20, y: 20 };
+}
+
+function createPhoto(sourceCanvas) {
   const count = state.photos.length;
   const position = chooseBoardPosition(count);
   const photo = {
     id: randomId(),
-    dataUrl,
+    dataUrl: "",              // filled in during idle time (JPEG encoding is slow, so it is not done on the click)
+    source: sourceCanvas,     // live canvas used for instant display; never saved
     caption: state.defaultCaption,
     captionColor: "#3B3A7A",
     thickness: "medium",
@@ -379,13 +416,15 @@ function createPhoto(dataUrl) {
   };
   positionPhoto(photo);
   state.photos.push(photo);
-  saveState();
-  playWhirr();
   createPrintElement(photo, true);
+  const encode = () => { photo.dataUrl = sourceCanvas.toDataURL("image/jpeg", .88); saveState(); };
+  if (window.requestIdleCallback) requestIdleCallback(encode, { timeout: 4000 }); else setTimeout(encode, 1500);
 }
 
 function positionPhoto(photo) {
-  const baseWidth = Math.min(window.innerWidth * .26, 310);
+  const baseWidth = window.innerWidth < 820
+    ? Math.max(190, Math.min(window.innerWidth * .58, 260))
+    : Math.max(220, Math.min(window.innerWidth * .26, 310));
   const width = baseWidth * (photo.scale || 1);
   const height = baseWidth * 1.2 * (photo.scale || 1);
   const maxX = window.innerWidth - 40;
@@ -407,9 +446,9 @@ function getCameraSlotRect() {
   return {
     left: rect.left + slot.x * rect.width,
     top: rect.top + slot.y * rect.height,
-    width: slot.width * rect.width,
-    height: rect.height * .045,
-    bottom: rect.top + (slot.y + .045) * rect.height
+    width: slot.w * rect.width,
+    height: slot.h * rect.height,
+    bottom: rect.top + (slot.y + slot.h) * rect.height
   };
 }
 
@@ -506,64 +545,92 @@ function createPrintElement(photo, animateIn = false) {
   }
 }
 
+const printQueue = { busy: false, waiting: [] };
 function startPrintAnimation(article, canvas, photo) {
+  // The camera prints one photo at a time. If another is still sliding out, wait for it (the shot itself was already taken).
+  article.style.visibility = "hidden";
+  const run = () => { article.style.visibility = ""; runPrintAnimation(article, canvas, photo); };
+  // First print after a shutter press waits ~0.45 s so the click is heard before the motor starts, like the real recording.
+  if (printQueue.busy) printQueue.waiting.push(run); else { printQueue.busy = true; setTimeout(run, CONFIG.camera.ejectDelay ?? 450); }
+}
+function nextPrint() {
+  const next = printQueue.waiting.shift();
+  if (next) next(); else printQueue.busy = false;
+}
+
+function runPrintAnimation(article, canvas, photo) {
   article.classList.add("printing");
   article.style.pointerEvents = "none";
-  article.style.zIndex = "4";
-  const rect = article.getBoundingClientRect();
+  const camRect = els.cameraImage.getBoundingClientRect();
   const slot = getCameraSlotRect();
-  const cameraX = slot.left + slot.width / 2 - (photo.x + rect.width / 2);
-  const cameraY = slot.bottom - (photo.y + rect.height / 2);
+  const slotCx = slot.left + slot.width / 2;
+  const slotCy = slot.top + slot.height / 2;
+  const bodyBottom = camRect.top + camRect.height * CONFIG.camera.bodyBottom;
+  const baseW = article.offsetWidth;
+  const baseH = article.offsetHeight;
+  const available = window.innerHeight - slotCy - 14;      // room below the slot
+  const s = Math.max(.5, Math.min(.85, available / baseH));
+  const w = baseW * s, h = baseH * s;
+  const finalScale = photo.scale || 1;
+  const finalRotation = photo.rotation || 0;
 
-  const printAnimation = article.animate([
-    {
-      transform: `translate(${cameraX}px, ${cameraY}px) scale(.78) rotate(0deg)`,
-      clipPath: "inset(0 0 100% 0)",
-      opacity: .35
-    },
-    {
-      transform: `translate(${cameraX * .82}px, ${cameraY * .82}px) scale(.82) rotate(0deg)`,
-      clipPath: "inset(0 0 78% 0)",
-      opacity: .68,
-      offset: .18
-    },
-    {
-      transform: `translate(0, 0) scale(${photo.scale || 1}) rotate(${photo.rotation || 0}deg)`,
-      clipPath: "inset(0 0 0 0)",
-      opacity: 1
-    }
-  ], {
-    duration: CONFIG.printDuration,
-    easing: "cubic-bezier(.18,.72,.25,1)",
-    fill: "both"
-  });
+  // Gate: a clipping box whose top edge is the slot's centre line, so nothing shows above the slot.
+  const gate = document.createElement("div");
+  gate.className = "print-gate";
+  gate.style.left = `${camRect.left}px`;
+  gate.style.top = `${slotCy}px`;
+  gate.style.width = `${camRect.width}px`;
+  gate.style.height = `${Math.max(0, window.innerHeight - slotCy)}px`;
+  els.photoStage.append(gate);
+  gate.append(article);
+  article.style.left = `${slotCx - camRect.left - baseW / 2}px`;
+  article.style.top = "0px";
 
-  const developAnimation = canvas.animate([
-    {
-      filter: "saturate(.16) brightness(1.58) contrast(.72) blur(7px)",
-      opacity: .42
-    },
-    {
-      filter: "saturate(.45) brightness(1.32) contrast(.82) blur(3px)",
-      opacity: .72,
-      offset: .48
-    },
-    {
-      filter: "saturate(1) brightness(1) contrast(1) blur(0)",
-      opacity: 1
-    }
-  ], {
-    duration: CONFIG.developDuration,
-    easing: "ease-out",
-    fill: "both"
-  });
+  const pad = (baseH - h) / 2;                       // offset from scaling about the centre
+  const yHidden = -h - 2 - pad;                      // visual top fully above the slot line
+  const visEnd = Math.max(8, Math.min(bodyBottom - slotCy + 10, window.innerHeight - 14 - h - slotCy));
+  const yEnd = visEnd - pad;                         // print stays fully on screen, partly over the camera front
+  const frames = [];
+  const N = 40;
+  const ease = (t) => (t < .5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);   // gentle start, steady middle, soft stop
+  const tf = (y, x = 0) => `translate(${x}px, ${y}px) rotate(0deg) scale(${s})`;
+  for (let i = 0; i <= N; i += 1) {
+    const t = i / N;
+    const jitter = (i === 0 || i === N) ? 0 : Math.sin(i * 2.9) * .45 * Math.sin(t * Math.PI);   // tiny motor shake
+    frames.push({ transform: tf(yHidden + (yEnd - yHidden) * ease(t), jitter), offset: t, easing: "linear" });
+  }
 
-  Promise.allSettled([printAnimation.finished, developAnimation.finished]).then(() => {
-    printAnimation.cancel();
-    developAnimation.cancel();
+  const eject = article.animate(frames, { duration: CONFIG.printDuration, fill: "forwards" });
+  playEjectWhirr(CONFIG.printDuration);
+  const develop = canvas.animate([
+    { filter: "saturate(.16) brightness(1.58) contrast(.72) blur(7px)", opacity: .42 },
+    { filter: "saturate(.45) brightness(1.32) contrast(.82) blur(3px)", opacity: .72, offset: .48 },
+    { filter: "saturate(1) brightness(1) contrast(1) blur(0)", opacity: 1 }
+  ], { duration: CONFIG.developDuration, easing: "ease-out", fill: "both" });
+
+  eject.finished.then(() => {
+    // Phase B: hand the print over to the board and settle it into place.
+    const startCx = slotCx;
+    const startCy = slotCy + yEnd + pad + h / 2;
+    eject.cancel();
+    gate.remove();
+    article.style.position = "";
+    article.style.left = `${photo.x}px`;
+    article.style.top = `${photo.y}px`;
+    els.photoStage.append(article);
+    const dx = startCx - (photo.x + baseW / 2);
+    const dy = startCy - (photo.y + baseH / 2);
+    const settle = article.animate([
+      { transform: `translate(${dx}px, ${dy}px) rotate(0deg) scale(${s})` },
+      { transform: `translate(0px, 0px) rotate(${finalRotation}deg) scale(${finalScale})` }
+    ], { duration: 800, easing: "cubic-bezier(.2,.8,.2,1)", fill: "both" });
+    nextPrint();                                     // camera is free for the next shot
+    return settle.finished.then(() => settle.cancel());
+  }).catch(() => { nextPrint(); }).then(() => {
     article.classList.remove("printing");
     article.style.pointerEvents = "auto";
     article.style.zIndex = String(photo.zIndex || ++state.zIndex);
+    develop.finished.then(() => develop.cancel()).catch(() => {});
   });
 }
 
@@ -930,6 +997,130 @@ function resizeWithWheel(event, article, photo) {
   saveState();
 }
 
+function clamp(value, min, max) {
+  return Math.max(min, Math.min(value, max));
+}
+
+function syncCalibrationOverlays() {
+  if (!CALIBRATE_MODE) return;
+  const camera = CONFIG.camera;
+  const lens = camera.lensArea;
+  const slot = camera.slotArea;
+  els.lensCalibrate.style.setProperty("--cal-lens-left", `${lens.cx * 100}%`);
+  els.lensCalibrate.style.setProperty("--cal-lens-top", `${lens.cy * 100}%`);
+  els.lensCalibrate.style.setProperty("--cal-lens-size", `${lens.rRing * 2 * 100}%`);
+  els.lensCalibrate.style.setProperty("--cal-glass-size", `${lens.rGlass / lens.rRing * 100}%`);
+  els.slotCalibrate.style.setProperty("--cal-slot-left", `${slot.x * 100}%`);
+  els.slotCalibrate.style.setProperty("--cal-slot-top", `${slot.y * 100}%`);
+  els.slotCalibrate.style.setProperty("--cal-slot-width", `${slot.w * 100}%`);
+  els.slotCalibrate.style.setProperty("--cal-slot-height", `${slot.h * 100}%`);
+  els.calibrationReadout.textContent =
+    `lensArea = { cx: ${lens.cx.toFixed(3)}, cy: ${lens.cy.toFixed(3)}, ` +
+    `rGlass: ${lens.rGlass.toFixed(3)}, rRing: ${lens.rRing.toFixed(3)} }  ` +
+    `slotArea = { x: ${slot.x.toFixed(3)}, y: ${slot.y.toFixed(3)}, ` +
+    `w: ${slot.w.toFixed(3)}, h: ${slot.h.toFixed(3)} }`;
+}
+
+function startCalibration(event, type) {
+  if (!CALIBRATE_MODE) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const rect = els.cameraAssembly.getBoundingClientRect();
+  const lens = CONFIG.camera.lensArea;
+  const slot = CONFIG.camera.slotArea;
+  state.calibration = {
+    type,
+    pointerId: event.pointerId,
+    captureTarget: event.currentTarget,
+    rect,
+    startX: event.clientX,
+    startY: event.clientY,
+    origin: type === "lensMove"
+      ? { cx: lens.cx, cy: lens.cy }
+      : type === "lensGlass"
+        ? { radius: lens.rGlass }
+        : type === "lensRing"
+          ? { radius: lens.rRing }
+          : type === "slotMove"
+            ? { x: slot.x, y: slot.y }
+            : { w: slot.w, h: slot.h }
+  };
+  event.currentTarget.setPointerCapture?.(event.pointerId);
+}
+
+function moveCalibration(event) {
+  if (!state.calibration || event.pointerId !== state.calibration.pointerId) return;
+  event.preventDefault();
+  const calibration = state.calibration;
+  const rect = calibration.rect;
+  const lens = CONFIG.camera.lensArea;
+  const slot = CONFIG.camera.slotArea;
+  const dx = event.clientX - calibration.startX;
+  const dy = event.clientY - calibration.startY;
+
+  if (calibration.type === "lensMove") {
+    lens.cx = clamp(calibration.origin.cx + dx / rect.width, 0.05, 0.95);
+    lens.cy = clamp(calibration.origin.cy + dy / rect.height, 0.05, 0.95);
+  } else if (calibration.type === "lensGlass" || calibration.type === "lensRing") {
+    const centerX = rect.left + lens.cx * rect.width;
+    const centerY = rect.top + lens.cy * rect.height;
+    const radius = Math.hypot(event.clientX - centerX, event.clientY - centerY) / rect.width;
+    if (calibration.type === "lensGlass") {
+      lens.rGlass = clamp(radius, 0.03, lens.rRing - 0.005);
+    } else {
+      lens.rRing = clamp(radius, lens.rGlass + 0.005, 0.25);
+    }
+  } else if (calibration.type === "slotMove") {
+    slot.x = clamp(calibration.origin.x + dx / rect.width, 0, 1 - slot.w);
+    slot.y = clamp(calibration.origin.y + dy / rect.height, 0, 1 - slot.h);
+  } else if (calibration.type === "slotResize") {
+    slot.w = clamp(calibration.origin.w + dx / rect.width, 0.05, 1 - slot.x);
+    slot.h = clamp(calibration.origin.h + dy / rect.height, 0.02, 1 - slot.y);
+  }
+
+  applyConfigText();
+  syncCalibrationOverlays();
+  drawCameraDebug();
+}
+
+function endCalibration(event) {
+  if (!state.calibration || event.pointerId !== state.calibration.pointerId) return;
+  state.calibration.captureTarget.releasePointerCapture?.(event.pointerId);
+  state.calibration = null;
+}
+
+function setupCalibration() {
+  if (!CALIBRATE_MODE) return;
+  els.calibrationPanel.hidden = false;
+  els.lensCalibrate.hidden = false;
+  els.slotCalibrate.hidden = false;
+  els.lensCalibrate.addEventListener("pointerdown", (event) => startCalibration(event, "lensMove"));
+  els.lensGlassHandle.addEventListener("pointerdown", (event) => startCalibration(event, "lensGlass"));
+  els.lensRingHandle.addEventListener("pointerdown", (event) => startCalibration(event, "lensRing"));
+  els.slotCalibrate.addEventListener("pointerdown", (event) => startCalibration(event, "slotMove"));
+  els.slotHandle.addEventListener("pointerdown", (event) => startCalibration(event, "slotResize"));
+  window.addEventListener("pointermove", moveCalibration);
+  window.addEventListener("pointerup", endCalibration);
+  window.addEventListener("pointercancel", endCalibration);
+  els.copyConfig.addEventListener("click", async () => {
+    const lens = CONFIG.camera.lensArea;
+    const slot = CONFIG.camera.slotArea;
+    const text =
+      `lensArea = { cx: ${lens.cx.toFixed(3)}, cy: ${lens.cy.toFixed(3)}, ` +
+      `rGlass: ${lens.rGlass.toFixed(3)}, rRing: ${lens.rRing.toFixed(3)} }\n` +
+      `slotArea = { x: ${slot.x.toFixed(3)}, y: ${slot.y.toFixed(3)}, ` +
+      `w: ${slot.w.toFixed(3)}, h: ${slot.h.toFixed(3)} }`;
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast("Camera config copied.");
+    } catch (error) {
+      console.error(error);
+      showToast("Clipboard unavailable.");
+    }
+  });
+  syncCalibrationOverlays();
+}
+
 function setupSwatches() {
   els.colorSwatches.innerHTML = "";
   CONFIG.markerColors.forEach((color) => {
@@ -1023,9 +1214,17 @@ function refreshPhoto(photo) {
   if (canvas) renderComposed(photo, canvas).catch((error) => console.error(error));
 }
 
+let saveTimer = null;
 function saveState() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveStateNow, 1200);   // never block a click on a big localStorage write
+}
+window.addEventListener("pagehide", () => { if (saveTimer) { clearTimeout(saveTimer); saveStateNow(); } });
+
+function saveStateNow() {
+  saveTimer = null;
   try {
-    const photos = state.photos.map((photo) => ({
+    const photos = state.photos.filter((photo) => photo.dataUrl).map(({ source, ...photo }) => ({
       ...photo,
       xPct: photo.x / window.innerWidth,
       yPct: photo.y / window.innerHeight
@@ -1099,6 +1298,17 @@ async function startCamera() {
       },
       audio: false
     });
+    try {
+      const label = state.stream.getVideoTracks()[0]?.label || "";
+      if (/virtual/i.test(label)) {
+        const devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput" && !/virtual/i.test(d.label));
+        if (devices.length) {
+          const better = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: devices[0].deviceId }, width: { ideal: 1280 }, height: { ideal: 960 } }, audio: false });
+          state.stream.getTracks().forEach((t) => t.stop());
+          state.stream = better;
+        }
+      }
+    } catch (error) { console.warn("Could not switch away from the virtual camera", error); }
     els.cameraPreview.srcObject = state.stream;
     els.cameraPreview.style.transform =
       state.facingMode === "user"
@@ -1127,51 +1337,150 @@ async function takePhoto() {
   await captureVideo();
 }
 
-function playShutter() {
-  if (!CONFIG.camera.soundEnabled) return;
+// ---- Sound: one shared AudioContext (creating one per click was slow and caused lag) ----
+let sharedAudio = null;
+function getAudio() {
+  if (!CONFIG.camera.soundEnabled) return null;
   try {
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextClass) return;
-    const audio = new AudioContextClass();
-    const length = audio.sampleRate * .09;
-    const buffer = audio.createBuffer(1, length, audio.sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < length; i += 1) {
-      data[i] = (Math.random() * 2 - 1) * (1 - i / length);
-    }
-    const source = audio.createBufferSource();
-    const gain = audio.createGain();
-    gain.gain.value = .22;
-    source.buffer = buffer;
-    source.connect(gain).connect(audio.destination);
-    source.start();
-    source.onended = () => audio.close();
-  } catch (error) {
-    console.error(error);
-  }
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    if (!sharedAudio) sharedAudio = new Ctx({ latencyHint: "interactive" });
+    if (sharedAudio.state === "suspended") sharedAudio.resume();
+    return sharedAudio;
+  } catch (error) { return null; }
 }
 
-function playWhirr() {
-  if (!CONFIG.camera.soundEnabled) return;
-  try {
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextClass) return;
-    const audio = new AudioContextClass();
-    const oscillator = audio.createOscillator();
-    const gain = audio.createGain();
-    oscillator.type = "sawtooth";
-    oscillator.frequency.setValueAtTime(74, audio.currentTime);
-    oscillator.frequency.linearRampToValueAtTime(48, audio.currentTime + 1.1);
-    gain.gain.setValueAtTime(.035, audio.currentTime);
-    gain.gain.linearRampToValueAtTime(0, audio.currentTime + 1.1);
-    oscillator.connect(gain).connect(audio.destination);
-    oscillator.start();
-    oscillator.stop(audio.currentTime + 1.1);
-    oscillator.onended = () => audio.close();
-  } catch (error) {
-    console.error(error);
-  }
+function noiseBuffer(audio, seconds) {
+  const length = Math.max(1, Math.floor(audio.sampleRate * seconds));
+  const buffer = audio.createBuffer(1, length, audio.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < length; i += 1) data[i] = Math.random() * 2 - 1;
+  return buffer;
 }
+
+// One mechanical click: a band-passed noise tick plus a short low "body" thump.
+function mechClick(audio, when, { freq = 2200, q = 1.2, vol = .5, thump = 120, len = .03 } = {}) {
+  const noise = audio.createBufferSource();
+  noise.buffer = noiseBuffer(audio, len + .02);
+  const band = audio.createBiquadFilter();
+  band.type = "bandpass"; band.frequency.value = freq; band.Q.value = q;
+  const env = audio.createGain();
+  env.gain.setValueAtTime(0, when);
+  env.gain.linearRampToValueAtTime(vol, when + .002);
+  env.gain.exponentialRampToValueAtTime(.001, when + len);
+  noise.connect(band).connect(env).connect(audio.destination);
+  noise.start(when); noise.stop(when + len + .02);
+
+  const osc = audio.createOscillator();
+  const og = audio.createGain();
+  osc.type = "sine";
+  osc.frequency.setValueAtTime(thump * 1.6, when);
+  osc.frequency.exponentialRampToValueAtTime(thump * .6, when + .05);
+  og.gain.setValueAtTime(vol * .7, when);
+  og.gain.exponentialRampToValueAtTime(.001, when + .06);
+  osc.connect(og).connect(audio.destination);
+  osc.start(when); osc.stop(when + .07);
+}
+
+// Shutter: a crisp two-part "ka-chk" like a real instant camera.
+function playShutterSynth() {
+  const audio = getAudio();
+  if (!audio) return;
+  const t = audio.currentTime + .005;
+  mechClick(audio, t, { freq: 3200, q: 1.4, vol: .55, thump: 150, len: .022 });
+  mechClick(audio, t + .07, { freq: 1500, q: .9, vol: .45, thump: 95, len: .04 });
+}
+
+// Motor whir for the print: filtered noise with gear "chatter" (no pitched tone, so it can't sound like a horn).
+function playEjectWhirrSynth(durationMs) {
+  const audio = getAudio();
+  if (!audio) return;
+  const dur = durationMs / 1000;
+  const t0 = audio.currentTime + .02;
+  const end = t0 + dur;
+
+  const noise = audio.createBufferSource();
+  noise.buffer = noiseBuffer(audio, dur + .4);
+  const band = audio.createBiquadFilter();
+  band.type = "bandpass"; band.Q.value = 1.6;
+  band.frequency.setValueAtTime(650, t0);
+  band.frequency.linearRampToValueAtTime(1500, t0 + dur * .35);
+  band.frequency.linearRampToValueAtTime(1050, end);
+
+  // gear chatter: amplitude wobble that speeds up then slows down with the motor
+  const am = audio.createGain();
+  am.gain.value = .55;
+  const lfo = audio.createOscillator();
+  const lfoDepth = audio.createGain();
+  lfo.type = "square";
+  lfo.frequency.setValueAtTime(24, t0);
+  lfo.frequency.linearRampToValueAtTime(52, t0 + dur * .35);
+  lfo.frequency.linearRampToValueAtTime(40, end);
+  lfoDepth.gain.value = .45;
+  lfo.connect(lfoDepth).connect(am.gain);
+
+  const env = audio.createGain();
+  env.gain.setValueAtTime(0, t0);
+  env.gain.linearRampToValueAtTime(.2, t0 + .12);
+  env.gain.setValueAtTime(.2, end - .25);
+  env.gain.linearRampToValueAtTime(0, end + .04);
+
+  noise.connect(band).connect(am).connect(env).connect(audio.destination);
+  noise.start(t0); lfo.start(t0);
+  noise.stop(end + .1); lfo.stop(end + .1);
+
+  // soft low rumble underneath
+  const rumble = audio.createBufferSource();
+  rumble.buffer = noiseBuffer(audio, dur + .4);
+  const low = audio.createBiquadFilter();
+  low.type = "lowpass"; low.frequency.value = 220;
+  const rg = audio.createGain();
+  rg.gain.setValueAtTime(0, t0);
+  rg.gain.linearRampToValueAtTime(.22, t0 + .15);
+  rg.gain.setValueAtTime(.22, end - .25);
+  rg.gain.linearRampToValueAtTime(0, end + .04);
+  rumble.connect(low).connect(rg).connect(audio.destination);
+  rumble.start(t0); rumble.stop(end + .1);
+
+  mechClick(audio, t0, { freq: 1100, q: .8, vol: .25, thump: 90, len: .04 });          // motor engages
+  mechClick(audio, end + .03, { freq: 900, q: .8, vol: .3, thump: 80, len: .05 });     // film clears the rollers
+}
+
+// ---- Real Polaroid sound (assets/sounds/*.mp3). Falls back to the synthesized sounds if a file is missing. ----
+const soundBuffers = { shutter: null, eject: null };
+async function preloadSounds() {
+  if (!CONFIG.camera.soundEnabled) return;
+  const files = CONFIG.camera.sounds || {};
+  // Decode with an OfflineAudioContext so nothing starts (and no autoplay warning) before the first tap.
+  const decoder = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, 1, 44100);
+  await Promise.all(Object.keys(files).map(async (name) => {
+    try {
+      const response = await fetch(files[name]);
+      if (!response.ok) throw new Error(response.status);
+      soundBuffers[name] = await decoder.decodeAudioData(await response.arrayBuffer());
+    } catch (error) {
+      console.warn(`Sound "${name}" not loaded, using the synthesized one instead.`, error);
+    }
+  }));
+}
+
+function playBuffer(name, volume = 1) {
+  const audio = getAudio();
+  const buffer = soundBuffers[name];
+  if (!audio || !buffer) return false;
+  const source = audio.createBufferSource();
+  const gain = audio.createGain();
+  gain.gain.value = volume;
+  source.buffer = buffer;
+  source.connect(gain).connect(audio.destination);
+  source.start(audio.currentTime + .005);
+  return true;
+}
+
+function playShutter() { if (!playBuffer("shutter", 1)) playShutterSynth(); }
+function playEjectWhirr(durationMs) { if (!playBuffer("eject", 1)) playEjectWhirrSynth(durationMs); }
+
+function playWhirr() { /* replaced by playEjectWhirr, started in sync with the print animation */ }
 
 function averageBrightness(ctx, width, height) {
   const pixels = ctx.getImageData(0, 0, width, height).data;
@@ -1186,38 +1495,47 @@ function averageBrightness(ctx, width, height) {
 }
 
 async function captureVideo() {
-  if (els.cameraPreview.readyState < 2 || els.cameraPreview.videoWidth <= 0) {
-    showToast("Try again — camera is still warming up.");
-    return;
+  const video = els.cameraPreview;
+  // Normally the stream is already running, so capture instantly. Only wait if it is still warming up.
+  if (video.readyState < 2 || video.videoWidth <= 0 || video.currentTime < .15) {
+    for (let i = 0; i < 12 && (video.readyState < 2 || video.videoWidth <= 0 || video.currentTime < .15); i += 1) {
+      await wait(50);
+    }
+    if (video.readyState < 2 || video.videoWidth <= 0) {
+      showToast("Try again — camera is still warming up.");
+      return;
+    }
   }
-  await wait(300);
-  if (els.cameraPreview.readyState < 2 || els.cameraPreview.videoWidth <= 0) {
-    showToast("Try again — camera is still warming up.");
-    return;
-  }
+  // Grab the frame NOW (this is the moment the person pressed the shutter).
+  const maxSide = 1280;
+  const scale = Math.min(1, maxSide / Math.max(video.videoWidth, video.videoHeight));
   const canvas = document.createElement("canvas");
-  canvas.width = els.cameraPreview.videoWidth;
-  canvas.height = els.cameraPreview.videoHeight;
+  canvas.width = Math.round(video.videoWidth * scale);
+  canvas.height = Math.round(video.videoHeight * scale);
   const ctx = canvas.getContext("2d");
   if (state.facingMode === "user") {
     ctx.translate(canvas.width, 0);
     ctx.scale(-1, 1);
   }
-  ctx.drawImage(els.cameraPreview, 0, 0, canvas.width, canvas.height);
-  if (averageBrightness(ctx, canvas.width, canvas.height) < 12) {
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+  // Black-frame check on a tiny 32x24 copy (reading the full frame back was slow).
+  const probe = document.createElement("canvas");
+  probe.width = 32; probe.height = 24;
+  const pctx = probe.getContext("2d", { willReadFrequently: true });
+  pctx.drawImage(canvas, 0, 0, 32, 24);
+  if (averageBrightness(pctx, 32, 24) < 12) {
     showToast("Try again — the camera frame was black.");
     return;
   }
+
   playShutter();
   els.lensFlash.classList.remove("flash");
   els.whiteFlash.classList.remove("flash");
   void els.lensFlash.offsetWidth;
-  void els.whiteFlash.offsetWidth;
   els.lensFlash.classList.add("flash");
   els.whiteFlash.classList.add("flash");
-  setTimeout(() => {
-    createPhoto(canvas.toDataURL("image/jpeg", .94));
-  }, REDUCED_MOTION ? 0 : 180);
+  createPhoto(canvas);
 }
 
 function handleUpload(file) {
@@ -1291,6 +1609,62 @@ async function downloadAll() {
     await wait(260);
   }
   showToast("Download started for every Polaroid.");
+}
+
+async function downloadBoard() {
+  if (!state.photos.length) {
+    showToast("No Polaroids to add to the board yet.");
+    return;
+  }
+  try {
+    const canvas = document.createElement("canvas");
+    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = window.innerWidth * pixelRatio;
+    canvas.height = window.innerHeight * pixelRatio;
+    const ctx = canvas.getContext("2d");
+    ctx.scale(pixelRatio, pixelRatio);
+
+    const background = await loadImage("assets/background.png");
+    drawCover(ctx, background, { x: 0, y: 0, w: window.innerWidth, h: window.innerHeight });
+
+    const photos = [...state.photos].sort((a, b) => (a.zIndex || 10) - (b.zIndex || 10));
+    for (const photo of photos) {
+      const photoCanvas = await renderComposed(photo, document.createElement("canvas"));
+      const baseWidth = window.innerWidth < 820
+        ? Math.max(190, Math.min(window.innerWidth * .58, 260))
+        : Math.max(220, Math.min(window.innerWidth * .26, 310));
+      const scale = photo.scale || 1;
+      const width = baseWidth * scale;
+      const height = baseWidth * 1.2 * scale;
+      ctx.save();
+      ctx.translate(photo.x + width / 2, photo.y + height / 2);
+      ctx.rotate((photo.rotation || 0) * Math.PI / 180);
+      ctx.drawImage(photoCanvas, -width / 2, -height / 2, width, height);
+      ctx.restore();
+    }
+
+    const blob = await canvasToBlob(canvas);
+    const file = new File([blob], `${CONFIG.name.toLowerCase()}-birthday-board.png`, { type: "image/png" });
+    const canShare = navigator.share && navigator.canShare?.({ files: [file] });
+    if (canShare) {
+      await navigator.share({ files: [file], title: `Birthday board for ${CONFIG.name}` });
+      showToast("Board saved!");
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = file.name;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast("Board download started.");
+  } catch (error) {
+    if (error.name === "AbortError") return;
+    console.error(error);
+    showToast("The board could not be saved.");
+  }
 }
 
 function clearAll() {
@@ -1376,6 +1750,7 @@ function setupEvents() {
   });
   els.clearAll.addEventListener("click", clearAll);
   els.downloadAll.addEventListener("click", downloadAll);
+  els.downloadBoard.addEventListener("click", downloadBoard);
 
   document.addEventListener("pointerdown", (event) => {
     const target = event.target;
@@ -1461,21 +1836,68 @@ function setupEvents() {
     }
   });
 
-  els.cameraImage.addEventListener("load", () => {
+  const syncLensPx = () => {
+    const rect = els.cameraAssembly.getBoundingClientRect();
+    const l = CONFIG.camera.lensArea;
+    const set = (k, v) => els.cameraAssembly.style.setProperty(k, `${v}px`);
+    set("--lens-x-px", l.cx * rect.width);
+    set("--lens-y-px", l.cy * rect.height);
+    set("--lens-glass-px", l.rGlass * rect.width);
+    set("--lens-ring-px", l.rRing * rect.width);
+  };
+  new ResizeObserver(syncLensPx).observe(els.cameraAssembly);
+  const syncCameraImage = () => {
+    syncLensPx();
     const aspect = `${els.cameraImage.naturalWidth} / ${els.cameraImage.naturalHeight}`;
     els.cameraAssembly.style.aspectRatio = aspect;
     drawCameraDebug();
-  });
+    syncCalibrationOverlays();
+  };
+  els.cameraImage.addEventListener("load", syncCameraImage);
+  if (els.cameraImage.complete && els.cameraImage.naturalWidth) syncCameraImage();
 }
 
 function init() {
+  preloadSounds();
   loadState();
   applyConfigText();
   setupFramePicker();
   setupSwatches();
+  setupCalibration();
   setupEvents();
   normalizeStacking();
   state.photos.forEach((photo) => createPrintElement(photo, false));
+
+  let musicReady;
+  const loadBirthdayMusic = () => {
+    if (!musicReady) {
+      musicReady = fetch(els.birthdayMusic.dataset.src)
+        .then((response) => {
+          if (!response.ok) throw new Error(`Could not load birthday music: ${response.status}`);
+          return response.blob();
+        })
+        .then((blob) => {
+          els.birthdayMusic.src = URL.createObjectURL(blob);
+          els.birthdayMusic.load();
+        });
+    }
+    return musicReady;
+  };
+  const playBirthdayMusic = () => {
+    loadBirthdayMusic()
+      .then(() => els.birthdayMusic.play())
+      .then(() => {
+        document.removeEventListener("pointerdown", playBirthdayMusic);
+        document.removeEventListener("keydown", playBirthdayMusic);
+      })
+      .catch((error) => {
+        console.info("Birthday music will start after a page interaction.", error);
+      });
+  };
+
+  playBirthdayMusic();
+  document.addEventListener("pointerdown", playBirthdayMusic);
+  document.addEventListener("keydown", playBirthdayMusic);
 }
 
 init();
